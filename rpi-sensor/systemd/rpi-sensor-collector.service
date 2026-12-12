@@ -1,0 +1,22 @@
+[Unit]
+Description=RPI sensor collector
+After=systemd-tmpfiles-setup.service
+
+[Service]
+Type=simple
+User=rpi
+Group=rpi
+WorkingDirectory=/opt/rpi-sensor
+ExecStart=/usr/bin/python3 /opt/rpi-sensor/collector.py
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+KillMode=control-group
+Environment=PYTHONUNBUFFERED=1
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target
