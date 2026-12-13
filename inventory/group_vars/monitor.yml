@@ -1,0 +1,19 @@
+---
+ssd_uuid: CHANGE_ME
+monitor_data: /srv/rpi-monitor
+prometheus_image: prom/prometheus:v3.5.0
+grafana_image: grafana/grafana:12.1.1
+alertmanager_image: prom/alertmanager:v0.28.1
+blackbox_image: prom/blackbox-exporter:v0.27.0
+prometheus_proxy_image: nginx:1.28-alpine
+retention_time: 10y
+retention_size: 100GB
+backup_keep_daily: 7
+backup_keep_weekly: 4
+backup_keep_monthly: 12
+backup_keep_yearly: 10
+external_backup_dir: ''
+sensor_stations:
+  - {hostname: rpi-sen1, address: 192.168.1.51, enabled: true, temperature_enabled: true, humidity_enabled: true, temperature_min: 15, temperature_max: 30, humidity_min: 30, humidity_max: 70}
+  - {hostname: rpi-sen2, address: 192.168.1.52, enabled: true, temperature_enabled: true, humidity_enabled: true, temperature_min: 15, temperature_max: 30, humidity_min: 30, humidity_max: 70}
+  - {hostname: rpi-sen3, address: 192.168.1.53, enabled: true, temperature_enabled: true, humidity_enabled: true, temperature_min: 15, temperature_max: 30, humidity_min: 30, humidity_max: 70}

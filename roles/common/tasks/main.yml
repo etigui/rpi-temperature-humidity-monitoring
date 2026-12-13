@@ -1,0 +1,12 @@
+---
+- name: Install common packages
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+    name: [vim, git, curl, nftables, prometheus-node-exporter]
+    state: present
+- name: Enable node exporter
+  ansible.builtin.systemd_service:
+    name: prometheus-node-exporter
+    enabled: true
+    state: started

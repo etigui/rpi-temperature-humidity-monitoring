@@ -1,0 +1,28 @@
+# Dedicated table; never flush Docker or other tables.
+table inet rpi_guard
+flush table inet rpi_guard
+table inet rpi_guard {
+ chain input {
+  type filter hook input priority -10; policy drop;
+  iifname "lo" accept
+  ct state invalid drop
+  ct state established,related accept
+  meta l4proto { icmp, ipv6-icmp } accept
+  udp sport 67 udp dport 68 accept
+  ip saddr {{ lan_network }} tcp dport 22 accept
+  ip saddr {{ monitor_ip }} tcp dport { 9100, 9101 } accept
+{% if inventory_hostname in groups['monitor'] %}
+  iifname "br-rpimon" tcp dport 9100 accept
+  ip saddr {{ lan_network }} tcp dport { 3000, 9090, 9093 } accept
+{% endif %}
+ }
+{% if inventory_hostname in groups['monitor'] %}
+ chain forward {
+  type filter hook forward priority -10; policy accept;
+  ct state established,related accept
+  oifname "br-rpimon" iifname != "br-rpimon" tcp dport 9090 drop
+  oifname "br-rpimon" iifname != "br-rpimon" ip saddr != {{ lan_network }} drop
+  oifname "br-rpimon" iifname != "br-rpimon" meta nfproto ipv6 drop
+ }
+{% endif %}
+}

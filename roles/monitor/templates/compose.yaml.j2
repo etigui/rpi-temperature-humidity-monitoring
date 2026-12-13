@@ -1,0 +1,45 @@
+services:
+  prometheus:
+    image: {{ prometheus_image }}
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--web.enable-admin-api", "--storage.tsdb.retention.time={{ retention_time }}", "--storage.tsdb.retention.size={{ retention_size }}"]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./rules.yml:/etc/prometheus/rules.yml:ro
+      - {{ monitor_data }}/prometheus:/prometheus
+    ports: ["127.0.0.1:19090:9090"]
+    restart: "no"
+  prometheus-proxy:
+    depends_on: [prometheus]
+    image: {{ prometheus_proxy_image }}
+    volumes: ["./prometheus-proxy.conf:/etc/nginx/conf.d/default.conf:ro"]
+    ports: ["{{ monitor_ip }}:9090:8080"]
+    restart: "no"
+  grafana:
+    image: {{ grafana_image }}
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana-password
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./grafana-password:/run/secrets/grafana-password:ro
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./dashboards:/var/lib/grafana/dashboards:ro
+      - {{ monitor_data }}/grafana:/var/lib/grafana
+    ports: ["{{ monitor_ip }}:3000:3000"]
+    restart: "no"
+  alertmanager:
+    image: {{ alertmanager_image }}
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--storage.path=/alertmanager"]
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - {{ monitor_data }}/alertmanager:/alertmanager
+    ports: ["{{ monitor_ip }}:9093:9093"]
+    restart: "no"
+  blackbox:
+    image: {{ blackbox_image }}
+    command: ["--config.file=/etc/blackbox.yml"]
+    volumes: ["./blackbox.yml:/etc/blackbox.yml:ro"]
+    restart: "no"
+networks:
+  default:
+    driver_opts:
+      com.docker.network.bridge.name: br-rpimon

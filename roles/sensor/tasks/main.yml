@@ -1,0 +1,78 @@
+---
+- name: Install sensor dependencies
+  ansible.builtin.apt:
+    name: [python3, python3-pil, python3-numpy, python3-spidev, python3-gpiozero, python3-lgpio, python3-prometheus-client, fonts-dejavu-core, iw]
+    state: present
+- name: Enable hardware overlays
+  ansible.builtin.blockinfile:
+    path: /boot/firmware/config.txt
+    marker: '# {mark} RPI SENSOR'
+    block: |
+      [all]
+      dtparam=spi=on
+      dtoverlay=dht11,gpiopin=4
+  register: boot_config
+- name: Disable Wi-Fi power saving default
+  ansible.builtin.copy:
+    src: '{{ project_root }}/rpi-sensor/config/99-wifi-powersave.conf'
+    dest: /etc/NetworkManager/conf.d/99-wifi-powersave.conf
+    mode: '0644'
+  register: wifi_config
+- name: Reboot for hardware configuration
+  ansible.builtin.reboot:
+  when: boot_config.changed or wifi_config.changed
+- name: Verify hardware paths
+  ansible.builtin.stat:
+    path: '{{ item }}'
+  loop: [/dev/spidev0.0, /sys/bus/iio/devices/iio:device0/in_temp_input, /sys/bus/iio/devices/iio:device0/in_humidityrelative_input]
+  register: hardware
+- name: Require hardware
+  ansible.builtin.assert:
+    that: item.stat.exists
+  loop: '{{ hardware.results }}'
+- name: Create application directory
+  ansible.builtin.file:
+    path: /opt/rpi-sensor
+    state: directory
+    mode: '0755'
+- name: Fetch display driver
+  ansible.builtin.git:
+    repo: https://github.com/waveshareteam/e-Paper.git
+    dest: /opt/rpi-sensor/e-Paper
+    depth: 1
+    update: false
+  register: driver
+- name: Link driver
+  ansible.builtin.file:
+    src: /opt/rpi-sensor/e-Paper/RaspberryPi_JetsonNano/python/lib/waveshare_epd
+    dest: /opt/rpi-sensor/waveshare_epd
+    state: link
+- name: Copy application
+  ansible.builtin.copy:
+    src: '{{ item }}'
+    dest: /opt/rpi-sensor/
+    mode: '0644'
+  with_fileglob: '{{ project_root }}/rpi-sensor/*.py'
+  register: application
+- name: Install tmpfiles configuration
+  ansible.builtin.copy:
+    src: '{{ project_root }}/rpi-sensor/tmpfiles.d/rpi-sensor.conf'
+    dest: /etc/tmpfiles.d/rpi-sensor.conf
+    mode: '0644'
+- name: Create runtime directory
+  ansible.builtin.command: systemd-tmpfiles --create /etc/tmpfiles.d/rpi-sensor.conf
+  changed_when: false
+- name: Install services
+  ansible.builtin.copy:
+    src: '{{ project_root }}/rpi-sensor/systemd/{{ item }}.service'
+    dest: '/etc/systemd/system/{{ item }}.service'
+    mode: '0644'
+  loop: [rpi-sensor-collector, rpi-sensor-display]
+  register: units
+- name: Start sensor services
+  ansible.builtin.systemd_service:
+    name: '{{ item }}'
+    daemon_reload: true
+    enabled: true
+    state: '{{ "restarted" if application.changed or units.changed or driver.changed else "started" }}'
+  loop: [rpi-sensor-collector, rpi-sensor-display]

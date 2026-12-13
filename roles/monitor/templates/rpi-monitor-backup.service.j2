@@ -1,0 +1,6 @@
+[Unit]
+Description=Consistent monitoring backup
+RequiresMountsFor={{ monitor_data }}
+[Service]
+Type=oneshot
+ExecStart=/opt/rpi-monitor/backup.sh

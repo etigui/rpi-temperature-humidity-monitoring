@@ -1,0 +1,38 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+rule_files: [/etc/prometheus/rules.yml]
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: [alertmanager:9093]
+scrape_configs:
+  - job_name: environment
+    static_configs:
+{% for s in sensor_stations %}
+      - targets: ['{{ s.address }}:9101']
+        labels: {instance: '{{ s.hostname }}'}
+{% endfor %}
+  - job_name: node
+    scrape_interval: 60s
+    static_configs:
+{% for s in sensor_stations %}
+      - targets: ['{{ s.address }}:9100']
+        labels: {instance: '{{ s.hostname }}'}
+{% endfor %}
+      - targets: ['{{ monitor_ip }}:9100']
+        labels: {instance: rpi-mon}
+  - job_name: reachability
+    metrics_path: /probe
+    params: {module: [tcp_connect]}
+    static_configs:
+{% for s in sensor_stations %}
+      - targets: ['{{ s.address }}:22']
+        labels: {instance: '{{ s.hostname }}'}
+{% endfor %}
+    relabel_configs:
+      - {source_labels: [__address__], target_label: __param_target}
+      - {target_label: __address__, replacement: 'blackbox:9115'}
+  - job_name: services
+    static_configs:
+      - targets: [prometheus:9090, alertmanager:9093, grafana:3000, blackbox:9115]
