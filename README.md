@@ -160,11 +160,11 @@ For initial testing, deploy one station first with `ansible-playbook playbooks/d
 
 ## Interfaces
 
-- Grafana: http://192.168.1.50:3000 (admin, Vault password on first initialization)
-- Prometheus: http://192.168.1.50:9090
-- Alertmanager: http://192.168.1.50:9093
+- Grafana: https://192.168.1.50:3000 (admin, Vault password on first initialization)
+- Prometheus: https://192.168.1.50:9090
+- Alertmanager: https://192.168.1.50:9093
 
-LAN only; do not forward these ports on the router. Prometheus and Alertmanager have no authentication in this configuration. Grafana uses HTTP on the trusted LAN. See [monitor documentation](rpi-monitor/README.md) and [sensor documentation](rpi-sensor/README.md).
+LAN only; do not forward these ports on the router. Prometheus and Alertmanager have no authentication in this configuration. All three LAN interfaces use HTTPS with a self-signed certificate. See [monitor documentation](rpi-monitor/README.md) and [sensor documentation](rpi-sensor/README.md).
 
 ## Settings and limitations
 
@@ -213,4 +213,33 @@ Check `monitor_backup_success` (expected value: 1) and `monitor_backup_last_succ
 - `rpi-monitor/`: dashboard provisioning and monitoring documentation.
 - `docs/images/`: self-contained SVG illustrations.
 
-For backup and recovery, see the [monitor guide](rpi-monitor/README.md#backup-and-recovery). Daily backups use online Prometheus snapshots and SQLite backups without stopping the stack. Restic encrypts, compresses and deduplicates the backups; retention defaults to 7 daily, 4 weekly, 12 monthly and 10 yearly snapshots. The LAN Prometheus endpoint is a read-only HTTP proxy; the administrative endpoint is bound to host loopback. Missed samples during unrelated outages are not backfilled. The stack is supervised by systemd, not by Docker restart policies.
+For backup and recovery, see the [monitor guide](rpi-monitor/README.md#backup-and-recovery). Daily backups use online Prometheus snapshots and SQLite backups without stopping the stack. Restic encrypts, compresses and deduplicates the backups; retention defaults to 7 daily, 4 weekly, 12 monthly and 10 yearly snapshots. The LAN Prometheus endpoint is a read-only HTTPS proxy; the administrative endpoint is bound to host loopback. Missed samples during unrelated outages are not backfilled. The stack is supervised by systemd, not by Docker restart policies.
+
+## HTTPS and manual certificate renewal
+
+Ansible generates one ECDSA P-256 self-signed certificate directly on `rpi-mon`, valid for 1,825 days by default. It includes the monitor IP and `rpi-mon` in its SAN. No CA, DNS change, external service or automatic renewal is required. Nginx terminates TLS on the existing LAN ports (3000, 9090, 9093); backend traffic and the loopback backup API remain HTTP. Direct backend ports are not published on the LAN. Prometheus remains read-only through the proxy. HTTPS does not add authentication to Prometheus or Alertmanager.
+
+The private key and certificate are stored on the mounted SSD under `/srv/rpi-monitor/tls/current/`, with root-only access to the key. Ansible preserves the pair on redeployment. No key or certificate is stored in Git. Restic backs up the active pair in its encrypted repository. The public certificate is copied separately for Blackbox Exporter.
+
+Browsers will warn about the untrusted certificate. No CA import is required if your browser permits an exception. Before accepting an exception, compare the SHA-256 fingerprint displayed by the browser with the fingerprint obtained through your trusted SSH connection:
+
+```bash
+ssh rpi@192.168.1.50
+sudo openssl x509 -in /srv/rpi-monitor/tls/current/cert.pem -noout -fingerprint -sha256 -dates
+```
+
+Some browsers or managed devices may not permit exceptions or may ask again. Encryption alone does not authenticate an unverified certificate; do not blindly bypass warnings.
+
+### Renew the certificate
+
+From the Ansible controller, at the repository root, run:
+
+```bash
+ansible-playbook playbooks/renew-certificate.yml --ask-vault-pass
+```
+
+The playbook generates a new key and certificate on the monitor, checks the certificate, switches the active pair and validates/reloads Nginx without restarting the monitoring stack. It prints the new fingerprint and validity dates. If the Nginx configuration test or reload command fails, it restores the previous pair. Verify the new fingerprint in the browser and accept the new exception if required. Run a backup after renewal. The initial deployment or migration still recreates the monitoring stack.
+
+The validity and alert thresholds are configurable in `inventory/group_vars/monitor.yml` (`tls_validity_days`, `tls_warning_days`, `tls_critical_days`). Redeploy after changing these settings; existing certificates are not replaced until explicit renewal.
+
+Blackbox Exporter probes all three HTTPS proxy listeners inside the Docker network, including certificate verification against the public certificate and a separate expiry probe that can observe expired certificates. Telegram alerts warn at 90 days, become critical below 30 days, report expiry, failed HTTPS verification or missing expiry metrics. Internal probes do not prove LAN firewall or client connectivity; verify all three URLs from a LAN client after deployment and renewal. No automatic renewal is configured.

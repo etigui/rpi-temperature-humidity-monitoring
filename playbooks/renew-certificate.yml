@@ -1,0 +1,12 @@
+---
+- name: Manually renew monitoring TLS certificate
+  hosts: monitor
+  become: true
+  tasks:
+    - name: Generate and activate a new self-signed certificate
+      ansible.builtin.command: /opt/rpi-monitor/certificate.sh renew
+      register: tls_renewal
+      changed_when: true
+    - name: Show certificate fingerprint and validity
+      ansible.builtin.debug:
+        var: tls_renewal.stdout_lines

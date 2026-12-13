@@ -1,0 +1,53 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+mountpoint -q {{ monitor_data | quote }}
+base={{ (monitor_data ~ '/tls') | quote }}
+public={{ (monitor_data ~ '/tls-public') | quote }}
+install -d -m 0700 "$base"
+install -d -m 0755 "$public"
+exec 9>{{ (monitor_data ~ '/backups/.lock') | quote }}
+flock 9
+publish() {
+    install -m 0644 "$base/current/cert.pem" "$public/cert.pem.new"
+    mv -f "$public/cert.pem.new" "$public/cert.pem"
+}
+case "${1:-}" in
+ ensure)
+    if [[ -L "$base/current" ]]; then
+        test -s "$base/current/key.pem" && test -s "$base/current/cert.pem" || { echo 'Incomplete TLS pair; restore or renew explicitly' >&2; exit 1; }
+        publish
+        exit 0
+    fi
+    ;;
+ renew) test -L "$base/current"; ;;
+ *) exit 2 ;;
+esac
+old=$(readlink "$base/current" || true)
+new=$(mktemp -d "$base/generation.XXXXXXXX")
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+    -sha256 -days {{ tls_validity_days | int }} -subj /CN=rpi-mon \
+    -addext 'subjectAltName=IP:{{ monitor_ip }},DNS:rpi-mon' \
+    -addext 'basicConstraints=critical,CA:FALSE' \
+    -addext 'keyUsage=critical,digitalSignature' -addext 'extendedKeyUsage=serverAuth' \
+    -keyout "$new/key.pem" -out "$new/cert.pem"
+chmod 0600 "$new/key.pem"
+openssl verify -CAfile "$new/cert.pem" -verify_ip {{ monitor_ip }} "$new/cert.pem"
+activate() {
+    ln -s "$1" "$base/.next.$$"
+    mv -Tf "$base/.next.$$" "$base/current"
+}
+activate "$(basename "$new")"
+if [[ "$1" == renew ]]; then
+    cd /opt/rpi-monitor
+    if ! docker-compose exec -T https-proxy nginx -t || ! docker-compose exec -T https-proxy nginx -s reload; then
+        activate "$old"
+        docker-compose exec -T https-proxy nginx -s reload || true
+        echo 'TLS reload failed; previous certificate restored' >&2
+        exit 1
+    fi
+fi
+publish
+if [[ -n "$old" && "$old" == generation.* && "$old" != */* ]]; then rm -rf -- "$base/$old"; fi
+printf 'Certificate generated\n'
+openssl x509 -in "$base/current/cert.pem" -noout -dates -fingerprint -sha256
