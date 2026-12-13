@@ -45,6 +45,10 @@ chown -R 65534:65534 "$stage/alertmanager"
 chown -R 472:472 "$stage/grafana"
 chown 65534:65534 "$stage/prometheus"
 chmod 0750 "$stage/prometheus" "$stage/grafana" "$stage/alertmanager"
+# Certificate renewal shares the backup lock; copy the active pair only.
+mkdir -m 0700 "$stage/tls"
+cp -a tls/current "$stage/tls/"
+cp -a "tls/$(readlink tls/current)" "$stage/tls/"
 backup_repository() {
     local repo="$1"
     mkdir -p "$repo"
@@ -55,7 +59,7 @@ backup_repository() {
     fi
     (
         cd "$stage"
-        restic -r "$repo" backup --host rpi-mon --tag monitoring prometheus grafana alertmanager
+        restic -r "$repo" backup --host rpi-mon --tag monitoring prometheus grafana alertmanager tls
     )
     restic -r "$repo" forget --host rpi-mon --tag monitoring --group-by host,paths,tags \
         --keep-daily {{ backup_keep_daily }} --keep-weekly {{ backup_keep_weekly }} \

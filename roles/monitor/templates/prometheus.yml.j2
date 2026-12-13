@@ -36,3 +36,16 @@ scrape_configs:
   - job_name: services
     static_configs:
       - targets: [prometheus:9090, alertmanager:9093, grafana:3000, blackbox:9115]
+{% for module in ['https_expiry', 'https_verified'] %}
+  - job_name: {{ module }}
+    metrics_path: /probe
+    params: {module: [{{ module }}]}
+    static_configs:
+{% for service, port, path in [('prometheus',8443,'/-/ready'), ('grafana',8444,'/api/health'), ('alertmanager',8445,'/-/ready')] %}
+      - targets: ['https://https-proxy:{{ port }}{{ path }}']
+        labels: {instance: '{{ service }}'}
+{% endfor %}
+    relabel_configs:
+      - {source_labels: [__address__], target_label: __param_target}
+      - {target_label: __address__, replacement: 'blackbox:9115'}
+{% endfor %}

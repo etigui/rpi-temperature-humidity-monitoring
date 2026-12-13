@@ -1,6 +1,31 @@
 groups:
 - name: technical
   rules:
+  - alert: TLSCertificateExpiringSoon
+    expr: (probe_ssl_earliest_cert_expiry{job="https_expiry"} - time() < {{ tls_warning_days * 86400 }}) and (probe_ssl_earliest_cert_expiry{job="https_expiry"} - time() >= {{ tls_critical_days * 86400 }})
+    for: 5m
+    labels: {severity: warning}
+    annotations: {summary: TLS certificate expires soon}
+  - alert: TLSCertificateExpiringCritical
+    expr: (probe_ssl_earliest_cert_expiry{job="https_expiry"} - time() < {{ tls_critical_days * 86400 }}) and (probe_ssl_earliest_cert_expiry{job="https_expiry"} > time())
+    for: 5m
+    labels: {severity: critical}
+    annotations: {summary: TLS certificate expires in less than the critical threshold}
+  - alert: TLSCertificateExpired
+    expr: probe_ssl_earliest_cert_expiry{job="https_expiry"} <= time()
+    for: 2m
+    labels: {severity: critical}
+    annotations: {summary: TLS certificate expired}
+  - alert: HTTPSServiceDown
+    expr: (probe_success{job="https_verified"} == 0) or (up{job="https_verified"} == 0)
+    for: 2m
+    labels: {severity: critical}
+    annotations: {summary: HTTPS service unavailable or certificate verification failed}
+  - alert: TLSExpiryProbeMissing
+    expr: (up{job="https_expiry"} == 0) or (up{job="https_expiry"} unless on(instance,job) probe_ssl_earliest_cert_expiry{job="https_expiry"})
+    for: 5m
+    labels: {severity: warning}
+    annotations: {summary: TLS expiry measurement unavailable}
   - alert: MonitoringBackupFailed
     expr: monitor_backup_success == 0
     for: 2m

@@ -6,6 +6,9 @@ grafana_image: grafana/grafana:12.1.1
 alertmanager_image: prom/alertmanager:v0.28.1
 blackbox_image: prom/blackbox-exporter:v0.27.0
 prometheus_proxy_image: nginx:1.28-alpine
+tls_validity_days: 1825
+tls_warning_days: 90
+tls_critical_days: 30
 retention_time: 10y
 retention_size: 100GB
 backup_keep_daily: 7

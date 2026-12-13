@@ -20,7 +20,7 @@ table inet rpi_guard {
  chain forward {
   type filter hook forward priority -10; policy accept;
   ct state established,related accept
-  oifname "br-rpimon" iifname != "br-rpimon" tcp dport 9090 drop
+  oifname "br-rpimon" iifname != "br-rpimon" tcp dport { 3000, 9090, 9093, 9115 } drop
   oifname "br-rpimon" iifname != "br-rpimon" ip saddr != {{ lan_network }} drop
   oifname "br-rpimon" iifname != "br-rpimon" meta nfproto ipv6 drop
  }

@@ -27,7 +27,7 @@
     state: mounted
 - name: Install Docker packages
   ansible.builtin.apt:
-    name: [docker.io, docker-compose, rsync, sqlite3, python3, restic]
+    name: [docker.io, docker-compose, rsync, sqlite3, python3, restic, openssl]
     state: present
 - name: Start Docker
   ansible.builtin.systemd_service:
@@ -53,12 +53,23 @@
     - {name: grafana, uid: 472, gid: 472}
     - {name: backups, uid: 0, gid: 0}
     - {name: exports, uid: 0, gid: 0}
+- name: Install certificate management script
+  ansible.builtin.template:
+    src: certificate.sh.j2
+    dest: /opt/rpi-monitor/certificate.sh
+    owner: root
+    group: root
+    mode: '0700'
+- name: Generate certificate on monitor if missing
+  ansible.builtin.command: /opt/rpi-monitor/certificate.sh ensure
+  register: tls_result
+  changed_when: "'Certificate generated' in tls_result.stdout"
 - name: Render monitoring configuration
   ansible.builtin.template:
     src: '{{ item }}.j2'
     dest: '/opt/rpi-monitor/{{ item }}'
     mode: '0644'
-  loop: [compose.yaml, prometheus.yml, rules.yml, blackbox.yml, prometheus-proxy.conf]
+  loop: [compose.yaml, prometheus.yml, rules.yml, blackbox.yml, https-proxy.conf]
 - name: Render protected configuration
   ansible.builtin.template:
     src: '{{ item }}.j2'

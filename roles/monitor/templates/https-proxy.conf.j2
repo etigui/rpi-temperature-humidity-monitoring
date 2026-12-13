@@ -1,0 +1,30 @@
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    '' close;
+}
+{% for port, upstream in [(8443, 'prometheus:9090'), (8444, 'grafana:3000'), (8445, 'alertmanager:9093')] %}
+server {
+    listen {{ port }} ssl;
+    server_name rpi-mon {{ monitor_ip }};
+    ssl_certificate /tls/current/cert.pem;
+    ssl_certificate_key /tls/current/key.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    location / {
+{% if port == 8443 %}
+        if ($request_method !~ ^(GET|HEAD)$) { return 405; }
+{% endif %}
+        proxy_pass http://{{ upstream }};
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+    }
+{% if port == 8443 %}
+    location ^~ /api/v1/admin { return 403; }
+    location = /-/reload { return 403; }
+    location = /-/quit { return 403; }
+{% endif %}
+}
+{% endfor %}

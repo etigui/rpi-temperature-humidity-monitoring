@@ -7,3 +7,8 @@ waveshare_epd
 __pycache__/
 *.pyc
 **/vault.yml
+
+# TLS material is generated on the monitor, never committed.
+*.pem
+*.key
+*.crt

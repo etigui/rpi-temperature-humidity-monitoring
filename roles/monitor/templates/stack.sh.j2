@@ -3,7 +3,7 @@ set -eu
 cd /opt/rpi-monitor
 mountpoint -q {{ monitor_data }}
 case "$1" in
- deploy) docker-compose config -q; docker-compose pull; docker-compose run --rm --no-deps --entrypoint /bin/promtool prometheus check config /etc/prometheus/prometheus.yml; docker-compose run --rm --no-deps --entrypoint /bin/amtool alertmanager check-config /etc/alertmanager/alertmanager.yml; docker-compose create --force-recreate ;;
+ deploy) docker-compose config -q; docker-compose pull; docker-compose run --rm --no-deps --entrypoint /bin/promtool prometheus check config /etc/prometheus/prometheus.yml; docker-compose run --rm --no-deps --entrypoint /bin/amtool alertmanager check-config /etc/alertmanager/alertmanager.yml; docker-compose create --force-recreate --remove-orphans ;;
  start) docker-compose up -d ;;
  stop) docker-compose stop ;;
  *) exit 2 ;;
