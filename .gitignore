@@ -6,3 +6,4 @@ waveshare_epd
 
 __pycache__/
 *.pyc
+**/vault.yml

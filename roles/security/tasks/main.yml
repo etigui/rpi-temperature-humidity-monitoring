@@ -1,0 +1,47 @@
+---
+- name: Install SSH hardening
+  ansible.builtin.copy:
+    src: '{{ project_root }}/rpi-sensor/config/00-hardening.conf'
+    dest: /etc/ssh/sshd_config.d/00-rpi-hardening.conf
+    mode: '0644'
+  register: ssh_config
+- name: Validate SSH configuration
+  ansible.builtin.command: /usr/sbin/sshd -t
+  changed_when: false
+- name: Reload SSH
+  ansible.builtin.service:
+    name: ssh
+    state: reloaded
+  when: ssh_config.changed
+- name: Install dedicated firewall
+  ansible.builtin.template:
+    src: firewall.nft.j2
+    dest: /etc/rpi-guard.nft
+    mode: '0644'
+    validate: /usr/sbin/nft -c -f %s
+  register: firewall
+- name: Install firewall service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/rpi-guard.service
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=RPI monitoring firewall
+      Before=docker.service
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/sbin/nft -f /etc/rpi-guard.nft
+      RemainAfterExit=yes
+      [Install]
+      WantedBy=multi-user.target
+- name: Apply firewall
+  ansible.builtin.systemd_service:
+    name: rpi-guard
+    daemon_reload: true
+    enabled: true
+    state: '{{ "restarted" if firewall.changed else "started" }}'
+- name: Verify SSH reconnect
+  ansible.builtin.meta: reset_connection
+- name: Check connection
+  ansible.builtin.wait_for_connection:
+    timeout: 60

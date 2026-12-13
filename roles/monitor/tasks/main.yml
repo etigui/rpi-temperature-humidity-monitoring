@@ -1,0 +1,136 @@
+---
+- name: Validate required settings
+  ansible.builtin.assert:
+    that:
+      - ssd_uuid != 'CHANGE_ME'
+      - telegram_bot_token != 'CHANGE_ME'
+      - telegram_chat_id | int != 0
+      - grafana_admin_password != 'CHANGE_ME'
+      - restic_password is defined
+      - restic_password != 'CHANGE_ME'
+      - restic_password | length >= 16
+      - restic_password is not search('[\r\n]')
+  no_log: true
+- name: Check existing SSD filesystem
+  ansible.builtin.command: blkid -s TYPE -o value /dev/disk/by-uuid/{{ ssd_uuid }}
+  register: disk_type
+  changed_when: false
+- name: Require ext4
+  ansible.builtin.assert:
+    that: disk_type.stdout == 'ext4'
+- name: Mount SSD without formatting
+  ansible.posix.mount:
+    path: '{{ monitor_data }}'
+    src: 'UUID={{ ssd_uuid }}'
+    fstype: ext4
+    opts: defaults
+    state: mounted
+- name: Install Docker packages
+  ansible.builtin.apt:
+    name: [docker.io, docker-compose, rsync, sqlite3, python3, restic]
+    state: present
+- name: Start Docker
+  ansible.builtin.systemd_service:
+    name: docker
+    enabled: true
+    state: started
+- name: Create configuration directories
+  ansible.builtin.file:
+    path: '/opt/rpi-monitor/{{ item }}'
+    state: directory
+    mode: '0755'
+  loop: ['', grafana, grafana/provisioning, grafana/provisioning/datasources, grafana/provisioning/dashboards, dashboards]
+- name: Create persistent directories
+  ansible.builtin.file:
+    path: '{{ monitor_data }}/{{ item.name }}'
+    state: directory
+    owner: '{{ item.uid }}'
+    group: '{{ item.gid }}'
+    mode: '0750'
+  loop:
+    - {name: prometheus, uid: 65534, gid: 65534}
+    - {name: alertmanager, uid: 65534, gid: 65534}
+    - {name: grafana, uid: 472, gid: 472}
+    - {name: backups, uid: 0, gid: 0}
+    - {name: exports, uid: 0, gid: 0}
+- name: Render monitoring configuration
+  ansible.builtin.template:
+    src: '{{ item }}.j2'
+    dest: '/opt/rpi-monitor/{{ item }}'
+    mode: '0644'
+  loop: [compose.yaml, prometheus.yml, rules.yml, blackbox.yml, prometheus-proxy.conf]
+- name: Render protected configuration
+  ansible.builtin.template:
+    src: '{{ item }}.j2'
+    dest: '/opt/rpi-monitor/{{ item }}'
+    owner: '65534'
+    group: '65534'
+    mode: '0600'
+  loop: [alertmanager.yml]
+  no_log: true
+- name: Install Grafana password file
+  ansible.builtin.copy:
+    content: '{{ grafana_admin_password }}'
+    dest: /opt/rpi-monitor/grafana-password
+    owner: '472'
+    group: '472'
+    mode: '0600'
+  no_log: true
+- name: Install Restic repository password
+  ansible.builtin.copy:
+    content: '{{ restic_password }}'
+    dest: /opt/rpi-monitor/restic-password
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true
+- name: Copy provisioning
+  ansible.builtin.copy:
+    src: '{{ project_root }}/rpi-monitor/{{ item }}/'
+    dest: '/opt/rpi-monitor/{{ item }}/'
+    mode: '0644'
+    directory_mode: '0755'
+  loop: [grafana, dashboards]
+- name: Create backup metrics directory
+  ansible.builtin.file:
+    path: /var/lib/prometheus/node-exporter
+    state: directory
+    mode: '0755'
+- name: Configure node exporter textfile collector
+  ansible.builtin.lineinfile:
+    path: /etc/default/prometheus-node-exporter
+    regexp: '^ARGS='
+    line: 'ARGS="--collector.textfile.directory=/var/lib/prometheus/node-exporter"'
+  register: backup_exporter_config
+- name: Restart node exporter if configuration changed
+  ansible.builtin.systemd_service:
+    name: prometheus-node-exporter
+    state: restarted
+  when: backup_exporter_config.changed
+- name: Install stack and backup scripts
+  ansible.builtin.template:
+    src: '{{ item }}.j2'
+    dest: '/opt/rpi-monitor/{{ item }}'
+    mode: '0700'
+  loop: [backup.sh, stack.sh]
+- name: Install systemd units
+  ansible.builtin.template:
+    src: '{{ item }}.j2'
+    dest: '/etc/systemd/system/{{ item }}'
+    mode: '0644'
+  loop: [rpi-monitor.service, rpi-monitor-backup.service, rpi-monitor-backup.timer]
+- name: Stop existing supervised stack
+  ansible.builtin.systemd_service:
+    name: rpi-monitor.service
+    daemon_reload: true
+    state: stopped
+- name: Validate and deploy stack
+  ansible.builtin.command: /opt/rpi-monitor/stack.sh deploy
+  changed_when: true
+- name: Enable stack and backup timer
+  ansible.builtin.systemd_service:
+    name: '{{ item }}'
+    daemon_reload: true
+    enabled: true
+    state: started
+  loop: [rpi-monitor.service, rpi-monitor-backup.timer]

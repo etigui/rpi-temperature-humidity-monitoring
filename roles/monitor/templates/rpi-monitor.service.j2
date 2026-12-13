@@ -1,0 +1,15 @@
+[Unit]
+Description=Monitoring stack
+Requires=docker.service
+After=docker.service network-online.target
+RequiresMountsFor={{ monitor_data }}
+[Service]
+Type=simple
+WorkingDirectory=/opt/rpi-monitor
+ExecStartPre=/usr/bin/mountpoint -q {{ monitor_data }}
+ExecStart=/usr/bin/docker-compose up --abort-on-container-exit
+ExecStop=/usr/bin/docker-compose stop
+Restart=always
+RestartSec=15
+[Install]
+WantedBy=multi-user.target

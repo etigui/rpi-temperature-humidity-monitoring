@@ -1,0 +1,8 @@
+---
+- name: Deploy sensor stations
+  hosts: sensors
+  serial: 1
+  roles:
+    - common
+    - security
+    - sensor
