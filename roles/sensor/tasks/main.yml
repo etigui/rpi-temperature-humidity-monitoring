@@ -35,18 +35,29 @@
     path: /opt/rpi-sensor
     state: directory
     mode: '0755'
-- name: Fetch display driver
-  ansible.builtin.git:
-    repo: https://github.com/waveshareteam/e-Paper.git
-    dest: /opt/rpi-sensor/e-Paper
-    depth: 1
-    update: false
-  register: driver
-- name: Link driver
+- name: Inspect existing driver path
+  ansible.builtin.stat:
+    path: /opt/rpi-sensor/waveshare_epd
+    follow: false
+  register: old_driver
+- name: Remove legacy driver symlink
   ansible.builtin.file:
-    src: /opt/rpi-sensor/e-Paper/RaspberryPi_JetsonNano/python/lib/waveshare_epd
-    dest: /opt/rpi-sensor/waveshare_epd
-    state: link
+    path: /opt/rpi-sensor/waveshare_epd
+    state: absent
+  when: old_driver.stat.islnk | default(false)
+- name: Install Waveshare display driver
+  ansible.builtin.copy:
+    src: '{{ project_root }}/rpi-sensor/vendor/waveshare_epd/'
+    dest: /opt/rpi-sensor/waveshare_epd/
+    owner: root
+    group: root
+    mode: '0644'
+    directory_mode: '0755'
+  register: driver
+- name: Remove obsolete driver archive
+  ansible.builtin.file:
+    path: /opt/rpi-sensor/waveshare_epd.tar.gz
+    state: absent
 - name: Copy application
   ansible.builtin.copy:
     src: '{{ item }}'
@@ -74,5 +85,5 @@
     name: '{{ item }}'
     daemon_reload: true
     enabled: true
-    state: '{{ "restarted" if application.changed or units.changed or driver.changed else "started" }}'
+    state: '{{ "restarted" if application.changed or units.changed or (driver.changed | default(false)) else "started" }}'
   loop: [rpi-sensor-collector, rpi-sensor-display]
