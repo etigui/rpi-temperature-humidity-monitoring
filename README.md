@@ -172,7 +172,7 @@ Edit `inventory/group_vars/monitor.yml` for SSD UUID, image versions, retention,
 
 Ten-year retention is a target, subject to the 100 GB size limit and available disk space. Local backups are not independent copies. Configure a separate mounted destination for external backups. Monitoring cannot alert when the central server or its internet connection fails; use an independent heartbeat service if required.
 
-This configuration is not yet hardware-tested. Docker image tags, distribution packages and ARMv6 Node Exporter availability must be verified on the target OS. The Waveshare driver is fetched from upstream and is not pinned. No automatic OS full-upgrade is performed; schedule maintenance separately.
+This configuration is not yet hardware-tested. Docker image tags, distribution packages and ARMv6 Node Exporter availability must be verified on the target OS. The display driver is prepared on the controller before sensor deployment; its upstream commit is recorded. No automatic OS full-upgrade is performed; schedule maintenance separately.
 
 ## Verify and maintain
 
@@ -243,3 +243,9 @@ The playbook generates a new key and certificate on the monitor, checks the cert
 The validity and alert thresholds are configurable in `inventory/group_vars/monitor.yml` (`tls_validity_days`, `tls_warning_days`, `tls_critical_days`). Redeploy after changing these settings; existing certificates are not replaced until explicit renewal.
 
 Blackbox Exporter probes all three HTTPS proxy listeners inside the Docker network, including certificate verification against the public certificate and a separate expiry probe that can observe expired certificates. Telegram alerts warn at 90 days, become critical below 30 days, report expiry, failed HTTPS verification or missing expiry metrics. Internal probes do not prove LAN firewall or client connectivity; verify all three URLs from a LAN client after deployment and renewal. No automatic renewal is configured.
+
+## Prepare the display driver
+
+Before deploying sensors, extract the previously prepared, tested driver archive on the controller: `tar -xzf rpi-sensor/vendor/waveshare_epd.tar.gz -C rpi-sensor/vendor`. The resulting `waveshare_epd/` directory must contain `__init__.py`, `epd2in13_V3.py`, `epdconfig.py` and `UPSTREAM_COMMIT`. Keep these files in Git, subject to upstream license notices. Ansible copies the directory directly over SSH; no archive extraction or GitHub access is required on the sensor. No controller sudo is required. The old checkout is retained for rollback.
+
+SSH uses pipelining, five-minute connection reuse, keepalives every 15 seconds and three connection retries. These settings do not guarantee recovery of an interrupted APT operation.

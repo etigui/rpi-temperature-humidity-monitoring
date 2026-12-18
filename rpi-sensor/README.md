@@ -27,3 +27,5 @@ Disconnect power before wiring. Use a 4.7-10 kOhm pull-up between DATA and 3.3 V
 ![Example display](../docs/images/epaper-display.svg)
 
 The illustration is schematic and shows example values, not a hardware photograph.
+
+Place the tested Waveshare Python files in `vendor/waveshare_epd/` as described in the root README before deployment. No GitHub access is required on the sensor for the driver.
